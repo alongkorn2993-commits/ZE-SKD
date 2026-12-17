@@ -1,0 +1,1340 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ZE Team Roster Scheduler — ระบบจัดตารางงานทีม ZE</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Prompt', sans-serif; background-color: #f1f5f9; }
+    .sticky-col-left { position: sticky; left: 0; z-index: 20; background: inherit; }
+    .sticky-col-left-2 { position: sticky; left: 150px; z-index: 20; background: inherit; }
+    .sticky-col-right { position: sticky; right: 0; z-index: 20; background: inherit; }
+    .table-wrapper::-webkit-scrollbar { height: 10px; width: 10px; }
+    .table-wrapper::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    .cell-btn { transition: all 0.12s ease; user-select: none; }
+    .cell-btn:hover { transform: scale(1.04); filter: brightness(0.96); }
+    @media print {
+      .no-print { display: none !important; }
+      body { background: white; }
+      .table-wrapper { overflow: visible !important; max-height: none !important; }
+    }
+  </style>
+</head>
+<body class="text-slate-800">
+
+  <!-- Top Header -->
+  <header class="bg-slate-900 text-white shadow-md no-print">
+    <div class="max-w-[1600px] mx-auto px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="bg-amber-500 text-slate-950 font-bold px-3 py-1.5 rounded-lg text-lg tracking-wide shadow">
+          ZE ROSTER
+        </div>
+        <div>
+          <h1 class="text-lg font-semibold leading-tight">ระบบจัดตารางงาน & สลับกะ ทีม ZE (ZE518 / ZE918)</h1>
+          <p class="text-xs text-slate-300">
+            ทำงานไม่เกิน 6 วันรวด • หยุดไม่เกิน 7 วัน/เดือน • กะละ ≥ 6 คน • รวม 12–16 คน/วัน
+          </p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- Month / Year Selector -->
+        <div class="flex items-center gap-1.5 bg-slate-800 border border-slate-700 px-2.5 py-1.5 rounded-lg">
+          <span class="text-xs text-slate-300">เดือน:</span>
+          <select id="monthSelect" onchange="changePeriod()" class="bg-slate-900 text-white text-sm font-medium rounded px-2 py-0.5 border border-slate-600 focus:outline-none">
+            <option value="0">มกราคม (Jan)</option>
+            <option value="1">กุมภาพันธ์ (Feb)</option>
+            <option value="2">มีนาคม (Mar)</option>
+            <option value="3">เมษายน (Apr)</option>
+            <option value="4">พฤษภาคม (May)</option>
+            <option value="5">มิถุนายน (Jun)</option>
+            <option value="6">กรกฎาคม (Jul)</option>
+            <option value="7">สิงหาคม (Aug)</option>
+            <option value="8">กันยายน (Sep)</option>
+            <option value="9">ตุลาคม (Oct)</option>
+            <option value="10">พฤศจิกายน (Nov)</option>
+            <option value="11">ธันวาคม (Dec)</option>
+          </select>
+          <select id="yearSelect" onchange="changePeriod()" class="bg-slate-900 text-white text-sm font-medium rounded px-2 py-0.5 border border-slate-600 focus:outline-none">
+            <option value="2026">2026</option>
+            <option value="2027" selected>2027</option>
+            <option value="2028">2028</option>
+          </select>
+        </div>
+
+        <!-- Google Sheets Sync Button -->
+        <button onclick="openSyncModal()" id="syncStatusBtn"
+          class="flex items-center gap-2 bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs px-3 py-2 rounded-lg transition">
+          <span id="syncDot" class="w-2.5 h-2.5 rounded-full bg-slate-400"></span>
+          <span id="syncLabel">ลิงก์ Sheet (/exec)</span>
+        </button>
+
+        <button onclick="openTeamModal()"
+          class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium px-3 py-2 rounded-lg shadow transition">
+          👥 จัดการทีม & โควตา Vac
+        </button>
+
+        <button onclick="exportCSV()"
+          class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium px-3 py-2 rounded-lg shadow transition">
+          📥 Export CSV
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Container -->
+  <main class="max-w-[1600px] mx-auto px-4 py-4 space-y-4">
+
+    <!-- Shift Rules & Quick Stats Banner -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 no-print">
+      <div class="lg:col-span-7 bg-white rounded-xl p-3.5 shadow-sm border border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div class="space-y-1">
+          <div class="font-semibold text-slate-700 text-sm">📌 เงื่อนไขการทำงาน 2 เที่ยวบิน (ZE518 / ZE918)</div>
+          <div class="flex flex-wrap gap-2">
+            <span class="px-2 py-0.5 rounded bg-sky-100 text-sky-800 font-medium">
+              กะ A: 11:30–22:30 (ทุกวัน ≥ 6 คน)
+            </span>
+            <span class="px-2 py-0.5 rounded bg-purple-100 text-purple-800 font-medium">
+              กะ B1 (จ/พ/ศ/อา): 12:00–23:30 (≥ 6 คน)
+            </span>
+            <span class="px-2 py-0.5 rounded bg-fuchsia-100 text-fuchsia-800 font-medium">
+              กะ B2 (อ/พฤ/ส): 13:30–23:30 (≥ 6 คน)
+            </span>
+            <span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-medium">
+              🔒 TRAINING: 09:00–17:00 (กดเลือกเองเท่านั้น)
+            </span>
+          </div>
+        </div>
+        <div class="bg-amber-50 border border-amber-200 rounded-lg px-3 py-1.5 text-amber-900 font-medium">
+          รวมคนทำงาน: <span class="font-bold text-amber-700">12 – 16 คน/วัน</span>
+        </div>
+      </div>
+
+      <!-- Validation Status Box -->
+      <div id="validationCard" class="lg:col-span-5 bg-white rounded-xl p-3.5 shadow-sm border border-slate-200 flex items-center justify-between gap-3">
+        <div>
+          <div class="text-xs text-slate-500">สถานะตรวจสอบกฎตารางงาน</div>
+          <div id="validationSummary" class="text-sm font-semibold text-emerald-700 mt-0.5">
+            กำลังโหลดข้อมูล...
+          </div>
+        </div>
+        <button onclick="showRuleDetails()" class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-1.5 rounded-lg font-medium shrink-0">
+          ดูรายละเอียด
+        </button>
+      </div>
+    </div>
+
+    <!-- Action Toolbar -->
+    <div class="bg-white rounded-xl p-3 shadow-sm border border-slate-200 flex flex-wrap items-center justify-between gap-3 no-print">
+      <!-- Brush / Mode Selector -->
+      <div class="flex flex-wrap items-center gap-1.5">
+        <span class="text-xs font-semibold text-slate-600 mr-1">เครื่องมือคลิกช่อง:</span>
+
+        <button onclick="setTool('CYCLE')" id="tool-CYCLE"
+          class="tool-btn px-2.5 py-1.5 rounded-lg text-xs font-medium border bg-slate-900 text-white border-slate-900">
+          🔄 สลับกะวนอัตโนมัติ
+        </button>
+        <button onclick="setTool('OFF')" id="tool-OFF"
+          class="tool-btn px-2.5 py-1.5 rounded-lg text-xs font-medium border bg-white text-rose-700 border-rose-200 hover:bg-rose-50">
+          🔒 ขอหยุด (OFF)
+        </button>
+        <button onclick="setTool('VAC')" id="tool-VAC"
+          class="tool-btn px-2.5 py-1.5 rounded-lg text-xs font-medium border bg-white text-amber-700 border-amber-200 hover:bg-amber-50">
+          🏖️ พักร้อน (VAC)
+        </button>
+        <button onclick="setTool('TRAIN')" id="tool-TRAIN"
+          class="tool-btn px-2.5 py-1.5 rounded-lg text-xs font-medium border bg-white text-emerald-800 border-emerald-300 hover:bg-emerald-50">
+          🔒 TRAINING (09:00–17:00)
+        </button>
+        <button onclick="setTool('A')" id="tool-A"
+          class="tool-btn px-2.5 py-1.5 rounded-lg text-xs font-medium border bg-white text-sky-700 border-sky-200 hover:bg-sky-50">
+          ☀️ กะ 11:30
+        </button>
+        <button onclick="setTool('B')" id="tool-B"
+          class="tool-btn px-2.5 py-1.5 rounded-lg text-xs font-medium border bg-white text-purple-700 border-purple-200 hover:bg-purple-50">
+          🌙 กะ 12:00/13:30
+        </button>
+        <button onclick="setTool('UNLOCK')" id="tool-UNLOCK"
+          class="tool-btn px-2.5 py-1.5 rounded-lg text-xs font-medium border bg-white text-slate-600 border-slate-200 hover:bg-slate-50">
+          🔓 ปลดล็อก
+        </button>
+        <button onclick="setTool('SWAP')" id="tool-SWAP"
+          class="tool-btn px-2.5 py-1.5 rounded-lg text-xs font-medium border bg-white text-teal-700 border-teal-300 hover:bg-teal-50">
+          ⇄ โหมดสลับกะ 2 คน
+        </button>
+      </div>
+
+      <!-- Generator & Clear Actions -->
+      <div class="flex flex-wrap items-center gap-2">
+        <button onclick="autoGenerateRoster()"
+          class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs px-4 py-2 rounded-lg shadow-sm transition flex items-center gap-1.5">
+          ✨ สุ่มจัดตารางอัตโนมัติ (ไม่ทับช่องล็อก)
+        </button>
+        <button onclick="clearUnlocked()"
+          class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium text-xs px-3 py-2 rounded-lg transition">
+          ล้างเฉพาะช่องไม่ล็อก
+        </button>
+        <button onclick="resetAllMonth()"
+          class="bg-rose-50 hover:bg-rose-100 text-rose-700 font-medium text-xs px-3 py-2 rounded-lg transition">
+          รีเซ็ตทั้งเดือน
+        </button>
+      </div>
+    </div>
+
+    <!-- Swap Helper Banner -->
+    <div id="swapBanner" class="hidden bg-teal-600 text-white px-4 py-2.5 rounded-xl text-xs font-medium flex items-center justify-between shadow no-print">
+      <span id="swapBannerText">โหมดสลับกะ: คลิกเลือกช่องของคนที่ 1 ที่ต้องการสลับ</span>
+      <button onclick="cancelSwap()" class="bg-teal-800 hover:bg-teal-900 px-2.5 py-1 rounded text-xs">ยกเลิก</button>
+    </div>
+
+    <!-- Main Roster Table -->
+    <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+      <div class="table-wrapper overflow-x-auto max-h-[72vh]">
+        <table class="w-full border-collapse text-xs">
+          <thead id="rosterHead" class="bg-slate-800 text-white sticky top-0 z-30"></thead>
+          <tbody id="rosterBody" class="divide-y divide-slate-200"></tbody>
+          <tfoot id="rosterFoot" class="bg-slate-100 font-semibold sticky bottom-0 z-30 border-t-2 border-slate-300"></tfoot>
+        </table>
+      </div>
+    </div>
+
+    <!-- Legend -->
+    <div class="bg-white rounded-xl p-3 shadow-sm border border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600">
+      <div class="flex flex-wrap items-center gap-3">
+        <span class="font-semibold text-slate-800">สัญลักษณ์:</span>
+        <span class="inline-flex items-center gap-1"><span class="px-2 py-0.5 rounded bg-sky-100 text-sky-800 font-bold">11:30</span> 11:30–22:30 (11 ชม.)</span>
+        <span class="inline-flex items-center gap-1"><span class="px-2 py-0.5 rounded bg-purple-100 text-purple-800 font-bold">12:00</span> จ/พ/ศ/อา 12:00–23:30 (11.5 ชม.)</span>
+        <span class="inline-flex items-center gap-1"><span class="px-2 py-0.5 rounded bg-fuchsia-100 text-fuchsia-800 font-bold">13:30</span> อ/พฤ/ส 13:30–23:30 (10 ชม.)</span>
+        <span class="inline-flex items-center gap-1"><span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">TRN🔒</span> TRAINING 09:00–17:00 (8 ชม. • ล็อกมือ)</span>
+        <span class="inline-flex items-center gap-1"><span class="px-2 py-0.5 rounded bg-rose-100 text-rose-700 font-bold">OFF</span> วันหยุดประจำเดือน (สูงสุด 7 วัน)</span>
+        <span class="inline-flex items-center gap-1"><span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 font-bold">VAC</span> ลาพักร้อน (หักโควตา Vac)</span>
+      </div>
+      <div id="lastSyncInfo" class="text-slate-400">บันทึกอัตโนมัติในเครื่อง</div>
+    </div>
+  </main>
+
+  <!-- Team & Vacation Quota Modal -->
+  <div id="teamModal" class="fixed inset-0 bg-slate-900/60 hidden items-center justify-center z-50 p-4">
+    <div class="bg-white rounded-2xl max-w-3xl w-full max-h-[88vh] flex flex-col shadow-2xl">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div>
+          <h3 class="font-bold text-base text-slate-800">จัดการรายชื่อทีม ZE & โควตา Vacation</h3>
+          <p class="text-xs text-slate-500">ปรับแก้จำนวนวันลาพักร้อนทั้งหมด / คงเหลือ หรือเงื่อนไขพิเศษรายบุคคล</p>
+        </div>
+        <button onclick="closeTeamModal()" class="text-slate-400 hover:text-slate-700 text-xl font-bold px-2">&times;</button>
+      </div>
+      <div class="p-5 overflow-y-auto flex-1">
+        <table class="w-full text-xs border-collapse">
+          <thead>
+            <tr class="bg-slate-100 text-slate-700 border-b">
+              <th class="p-2 text-left">#</th>
+              <th class="p-2 text-left">ชื่อพนักงาน</th>
+              <th class="p-2 text-center">Vac ได้ทั้งหมด</th>
+              <th class="p-2 text-center">Vac คงเหลือตั้งต้น</th>
+              <th class="p-2 text-left">หมายเหตุ / เงื่อนไข</th>
+            </tr>
+          </thead>
+          <tbody id="teamModalBody" class="divide-y"></tbody>
+        </table>
+      </div>
+      <div class="px-5 py-3 border-t border-slate-200 flex justify-between items-center bg-slate-50 rounded-b-2xl">
+        <button onclick="restoreDefaultTeam()" class="text-xs text-rose-600 hover:underline">คืนค่ารายชื่อตั้งต้น 18 คน</button>
+        <div class="flex gap-2">
+          <button onclick="closeTeamModal()" class="px-4 py-1.5 rounded-lg border text-xs font-medium">ยกเลิก</button>
+          <button onclick="saveTeamModal()" class="px-4 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-medium hover:bg-indigo-500">บันทึกข้อมูลทีม</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Google Sheets Sync Modal -->
+  <div id="syncModal" class="fixed inset-0 bg-slate-900/60 hidden items-center justify-center z-50 p-4">
+    <div class="bg-white rounded-2xl max-w-2xl w-full max-h-[90vh] flex flex-col shadow-2xl">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div>
+          <h3 class="font-bold text-base text-slate-800">เชื่อมต่อ Google Sheets Real-Time (/exec)</h3>
+          <p class="text-xs text-slate-500">ซิงค์ตารางงานอัตโนมัติแบบ 2 ทาง สำหรับช่วยกันจัดตารางหลายคนพร้อมกัน</p>
+        </div>
+        <button onclick="closeSyncModal()" class="text-slate-400 hover:text-slate-700 text-xl font-bold px-2">&times;</button>
+      </div>
+      <div class="p-5 overflow-y-auto space-y-4 text-xs">
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Google Apps Script Web App URL (ลงท้ายด้วย /exec)</label>
+          <input type="text" id="gasUrlInput" placeholder="https://script.google.com/macros/s/...../exec"
+            class="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-indigo-500" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">ความถี่ดึงข้อมูลอัตโนมัติ (Auto-Pull)</label>
+            <select id="pollIntervalInput" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs">
+              <option value="5000">ทุก 5 วินาที (แนะนำเมื่อจัดพร้อมกัน)</option>
+              <option value="10000">ทุก 10 วินาที</option>
+              <option value="30000">ทุก 30 วินาที</option>
+              <option value="0">ปิดการดึงอัตโนมัติ (กดซิงค์เอง)</option>
+            </select>
+          </div>
+          <div class="flex items-end gap-2">
+            <button onclick="manualPullFromSheet()" class="w-full bg-sky-600 hover:bg-sky-500 text-white py-2 rounded-lg font-medium">
+              ⬇️ ดึงข้อมูลล่าสุดจาก Sheet
+            </button>
+          </div>
+        </div>
+
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="font-bold text-slate-700">โค้ด Google Apps Script (Code.gs)</span>
+            <button onclick="copyGasCode()" class="bg-slate-800 text-white px-2.5 py-1 rounded text-[11px] hover:bg-slate-700">
+              📋 คัดลอกโค้ด Code.gs
+            </button>
+          </div>
+          <p class="text-[11px] text-slate-500">
+            1. เปิด Google Sheet → ส่วนขยาย (Extensions) → Apps Script → วางโค้ดนี้แทนที่ของเดิม<br>
+            2. กด <b>ทำให้ใช้งานได้ (Deploy) → รายการใหม่ (New deployment)</b> → เลือก <b>เว็บแอป (Web app)</b><br>
+            3. ตั้งค่า ผู้มีสิทธิ์เข้าถึง = <b>ทุกคน (Anyone)</b> → กด Deploy แล้วนำลิงก์ <code>/exec</code> มาวางด้านบน
+          </p>
+          <pre id="gasCodePreview" class="bg-slate-900 text-emerald-300 p-3 rounded-lg overflow-x-auto text-[10px] max-h-44"></pre>
+        </div>
+      </div>
+      <div class="px-5 py-3 border-t border-slate-200 flex justify-end gap-2 bg-slate-50 rounded-b-2xl">
+        <button onclick="closeSyncModal()" class="px-4 py-1.5 rounded-lg border text-xs font-medium">ปิด</button>
+        <button onclick="saveSyncSettings()" class="px-4 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-medium hover:bg-emerald-500">บันทึกการเชื่อมต่อ & ซิงค์ทันที</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-4 right-4 bg-slate-900 text-white text-xs px-4 py-2.5 rounded-xl shadow-lg opacity-0 pointer-events-none transition-opacity duration-200 z-50"></div>
+
+  <script>
+    const DEFAULT_STAFF = [
+      { id: 1, name: "AUM", vacTotal: 9, vacRemain: 9, note: "" },
+      { id: 2, name: "PP", vacTotal: 8, vacRemain: 5, note: "" },
+      { id: 3, name: "Ingjee", vacTotal: 8, vacRemain: 8, note: "" },
+      { id: 4, name: "Gen", vacTotal: 8, vacRemain: 5, note: "" },
+      { id: 5, name: "Mook", vacTotal: 8, vacRemain: 8, note: "" },
+      { id: 6, name: "Saiparn", vacTotal: 7, vacRemain: 7, note: "" },
+      { id: 7, name: "P’ Ploy", vacTotal: 8, vacRemain: 8, note: "" },
+      { id: 8, name: "PloyLom", vacTotal: 7, vacRemain: 4, note: "" },
+      { id: 9, name: "Kaewkanda", vacTotal: 7, vacRemain: 7, note: "" },
+      { id: 10, name: "Ice", vacTotal: 7, vacRemain: 4, note: "" },
+      { id: 11, name: "Poppy", vacTotal: 7, vacRemain: 4, note: "" },
+      { id: 12, name: "Jaegun", vacTotal: 7, vacRemain: 4, note: "" },
+      { id: 13, name: "Nan", vacTotal: 6, vacRemain: 6, note: "" },
+      { id: 14, name: "Beam", vacTotal: 6, vacRemain: 6, note: "" },
+      { id: 15, name: "Sompor", vacTotal: 6, vacRemain: 6, note: "มีเงื่อนไขพิเศษ" },
+      { id: 16, name: "MudMook", vacTotal: 7, vacRemain: 7, note: "" },
+      { id: 17, name: "Bow", vacTotal: 8, vacRemain: 5, note: "" },
+      { id: 18, name: "NookNick", vacTotal: 8, vacRemain: 8, note: "" }
+    ];
+
+    const THAI_DAYS = ["อา.", "จ.", "อ.", "พ.", "พฤ.", "ศ.", "ส."];
+    const MONTH_NAMES_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const MAX_MONTHLY_OFF = 7;
+    const MAX_CONSECUTIVE_WORK = 6;
+    const MIN_SHIFT_STAFF = 6;
+    const MIN_DAILY_STAFF = 12;
+    const MAX_DAILY_STAFF = 16;
+
+    function safeInt(val, fallback = 0) {
+      const n = Number(val);
+      return Number.isFinite(n) ? Math.trunc(n) : fallback;
+    }
+
+    function normalizeStaff(rawStaff) {
+      const defaultsById = new Map(DEFAULT_STAFF.map(d => [d.id, d]));
+      if (!Array.isArray(rawStaff) || rawStaff.length === 0) {
+        return JSON.parse(JSON.stringify(DEFAULT_STAFF));
+      }
+      return rawStaff.map((emp, i) => {
+        const fallback = defaultsById.get(emp.id) || DEFAULT_STAFF[i] || { vacTotal: 7, vacRemain: 7, note: "" };
+        const vacTotal = safeInt(emp.vacTotal, safeInt(fallback.vacTotal, 7));
+        const vacRemain = safeInt(emp.vacRemain, safeInt(emp.vacLeft, vacTotal));
+        return {
+          id: safeInt(emp.id, i + 1),
+          name: String(emp.name || fallback.name || `Staff ${i + 1}`),
+          vacTotal,
+          vacRemain,
+          note: String(emp.note || "")
+        };
+      });
+    }
+
+    function isWorkingType(t) {
+      return t === "A" || t === "B" || t === "TRAIN" || t === "WORK";
+    }
+
+    function isManualLockedType(t) {
+      return t === "OFF" || t === "VAC" || t === "TRAIN";
+    }
+
+    let state = {
+      year: 2027,
+      month: 0,
+      staff: JSON.parse(JSON.stringify(DEFAULT_STAFF)),
+      rosters: {},
+      version: 0,
+      updatedAt: null
+    };
+
+    let currentTool = "CYCLE";
+    let swapFirst = null;
+    let gasUrl = localStorage.getItem("ze_gas_url") || "";
+    let pollIntervalMs = parseInt(localStorage.getItem("ze_poll_ms") || "5000", 10);
+    let pollTimer = null;
+    let isSyncing = false;
+
+    const GAS_SOURCE_CODE = `function doGet(e) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var dbSheet = ss.getSheetByName("ROSTER_DB");
+  if (!dbSheet) {
+    return ContentService.createTextOutput(JSON.stringify({ status: "empty" }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+  var jsonStr = dbSheet.getRange("A1").getValue();
+  return ContentService.createTextOutput(jsonStr || JSON.stringify({ status: "empty" }))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function doPost(e) {
+  var lock = LockService.getScriptLock();
+  lock.tryLock(10000);
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var payload = JSON.parse(e.postData.contents);
+
+    var dbSheet = ss.getSheetByName("ROSTER_DB");
+    if (!dbSheet) {
+      dbSheet = ss.insertSheet("ROSTER_DB");
+      dbSheet.hideSheet();
+    }
+    dbSheet.getRange("A1").setValue(JSON.stringify(payload));
+    dbSheet.getRange("B1").setValue(new Date());
+
+    if (payload.readableTable && payload.sheetName) {
+      var viewSheet = ss.getSheetByName(payload.sheetName);
+      if (!viewSheet) {
+        viewSheet = ss.insertSheet(payload.sheetName);
+      }
+      viewSheet.clear();
+      var rows = payload.readableTable;
+      if (rows.length > 0) {
+        viewSheet.getRange(1, 1, rows.length, rows[0].length).setValues(rows);
+        viewSheet.getRange(1, 1, 1, rows[0].length).setFontWeight("bold").setBackground("#1e293b").setFontColor("#ffffff");
+        viewSheet.setFrozenRows(1);
+        viewSheet.setFrozenColumns(2);
+      }
+    }
+
+    return ContentService.createTextOutput(JSON.stringify({ status: "ok", version: payload.version }))
+      .setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService.createTextOutput(JSON.stringify({ status: "error", message: err.toString() }))
+      .setMimeType(ContentService.MimeType.JSON);
+  } finally {
+    lock.releaseLock();
+  }
+}`;
+
+    function getPeriodKey(y = state.year, m = state.month) {
+      return `${y}-${String(m + 1).padStart(2, "0")}`;
+    }
+
+    function getDaysInMonth(y = state.year, m = state.month) {
+      return new Date(y, m + 1, 0).getDate();
+    }
+
+    function getShiftBInfo(y, m, day) {
+      const dow = new Date(y, m, day).getDay();
+      if (dow === 1 || dow === 3 || dow === 5 || dow === 0) {
+        return { label: "12:00", full: "12:00-23:30", hours: 11.5, isEarlyB: true };
+      }
+      return { label: "13:30", full: "13:30-23:30", hours: 10.0, isEarlyB: false };
+    }
+
+    function ensureMonthData() {
+      state.staff = normalizeStaff(state.staff);
+      const key = getPeriodKey();
+      const days = getDaysInMonth();
+      if (!state.rosters || typeof state.rosters !== "object") {
+        state.rosters = {};
+      }
+      if (!state.rosters[key]) {
+        state.rosters[key] = {};
+      }
+      state.staff.forEach(emp => {
+        if (!Array.isArray(state.rosters[key][emp.id]) || state.rosters[key][emp.id].length !== days) {
+          const old = Array.isArray(state.rosters[key][emp.id]) ? state.rosters[key][emp.id] : [];
+          state.rosters[key][emp.id] = Array.from({ length: days }, (_, i) => {
+            const c = old[i];
+            if (c && typeof c === "object") {
+              return { type: String(c.type || ""), locked: Boolean(c.locked) };
+            }
+            return { type: "", locked: false };
+          });
+        }
+      });
+    }
+
+    function loadLocalState() {
+      try {
+        const saved = localStorage.getItem("ze_roster_state_v4");
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (parsed && parsed.staff) {
+            state = {
+              ...state,
+              ...parsed,
+              year: safeInt(parsed.year, 2027),
+              month: safeInt(parsed.month, 0),
+              staff: normalizeStaff(parsed.staff)
+            };
+          }
+        }
+      } catch (e) {
+        console.error(e);
+        state.staff = JSON.parse(JSON.stringify(DEFAULT_STAFF));
+      }
+      document.getElementById("yearSelect").value = String(state.year);
+      document.getElementById("monthSelect").value = String(state.month);
+      ensureMonthData();
+    }
+
+    function saveState(pushRemote = true) {
+      state.staff = normalizeStaff(state.staff);
+      state.version = safeInt(state.version, 0) + 1;
+      state.updatedAt = new Date().toISOString();
+      localStorage.setItem("ze_roster_state_v4", JSON.stringify(state));
+      document.getElementById("lastSyncInfo").textContent = `บันทึกล่าสุด: ${new Date().toLocaleTimeString("th-TH")} (v${state.version})`;
+      if (pushRemote && gasUrl) {
+        pushToGoogleSheet();
+      }
+    }
+
+    function showToast(msg, isError = false) {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.className = `fixed bottom-4 right-4 text-white text-xs px-4 py-2.5 rounded-xl shadow-lg transition-opacity duration-200 z-50 ${isError ? "bg-rose-600" : "bg-slate-900"}`;
+      t.style.opacity = "1";
+      clearTimeout(t._timer);
+      t._timer = setTimeout(() => { t.style.opacity = "0"; }, 3200);
+    }
+
+    function setTool(tool) {
+      currentTool = tool;
+      if (tool !== "SWAP") {
+        swapFirst = null;
+        document.getElementById("swapBanner").classList.add("hidden");
+      } else {
+        document.getElementById("swapBanner").classList.remove("hidden");
+        document.getElementById("swapBannerText").textContent = "โหมดสลับกะ: คลิกเลือกช่องของคนที่ 1 ที่ต้องการสลับ";
+      }
+      document.querySelectorAll(".tool-btn").forEach(btn => {
+        btn.classList.remove("bg-slate-900", "text-white", "border-slate-900", "ring-2", "ring-offset-1", "ring-slate-400");
+        btn.classList.add("bg-white");
+      });
+      const activeBtn = document.getElementById(`tool-${tool}`);
+      if (activeBtn) {
+        activeBtn.classList.remove("bg-white");
+        activeBtn.classList.add("bg-slate-900", "text-white", "border-slate-900");
+      }
+    }
+
+    function cancelSwap() {
+      swapFirst = null;
+      setTool("CYCLE");
+      renderTable();
+    }
+
+    function handleCellClick(empId, dayIdx) {
+      const key = getPeriodKey();
+      const row = state.rosters[key][empId];
+      const cell = row[dayIdx];
+      const emp = state.staff.find(s => s.id === empId);
+
+      if (currentTool === "SWAP") {
+        if (!swapFirst) {
+          swapFirst = { empId, dayIdx };
+          document.getElementById("swapBannerText").textContent =
+            `เลือกคนที่ 1: ${emp.name} (วันที่ ${dayIdx + 1}) → กรุณาคลิกเลือกช่องของคนที่ 2 เพื่อสลับ`;
+          renderTable();
+          return;
+        } else {
+          if (swapFirst.empId === empId && swapFirst.dayIdx === dayIdx) {
+            swapFirst = null;
+            document.getElementById("swapBannerText").textContent = "โหมดสลับกะ: คลิกเลือกช่องของคนที่ 1 ที่ต้องการสลับ";
+            renderTable();
+            return;
+          }
+          const cell1 = state.rosters[key][swapFirst.empId][swapFirst.dayIdx];
+          const cell2 = state.rosters[key][empId][dayIdx];
+          const temp = { ...cell1 };
+          state.rosters[key][swapFirst.empId][swapFirst.dayIdx] = { ...cell2 };
+          state.rosters[key][empId][dayIdx] = temp;
+
+          const emp1 = state.staff.find(s => s.id === swapFirst.empId);
+          showToast(`สลับกะ ${emp1.name} (วันที่ ${swapFirst.dayIdx + 1}) ↔ ${emp.name} (วันที่ ${dayIdx + 1}) เรียบร้อย`);
+          swapFirst = null;
+          document.getElementById("swapBannerText").textContent = "โหมดสลับกะ: คลิกเลือกช่องของคนที่ 1 ที่ต้องการสลับ";
+          saveState();
+          renderTable();
+          return;
+        }
+      }
+
+      if (currentTool === "OFF") {
+        if (cell.type === "OFF" && cell.locked) {
+          row[dayIdx] = { type: "", locked: false };
+        } else {
+          const currentOff = row.filter((c, i) => i !== dayIdx && c.type === "OFF").length;
+          if (currentOff >= MAX_MONTHLY_OFF) {
+            showToast(`⚠️ ${emp.name} ใช้สิทธิ์วันหยุดครบ 7 วันแล้ว`, true);
+          }
+          row[dayIdx] = { type: "OFF", locked: true };
+        }
+      } else if (currentTool === "VAC") {
+        if (cell.type === "VAC" && cell.locked) {
+          row[dayIdx] = { type: "", locked: false };
+        } else {
+          const usedVac = row.filter((c, i) => i !== dayIdx && c.type === "VAC").length;
+          const vacRem = safeInt(emp.vacRemain, safeInt(emp.vacTotal, 0));
+          if (usedVac >= vacRem) {
+            showToast(`⚠️ ${emp.name} เหลือโควตา Vacation ${vacRem} วัน`, true);
+          }
+          row[dayIdx] = { type: "VAC", locked: true };
+        }
+      } else if (currentTool === "TRAIN") {
+        if (cell.type === "TRAIN") {
+          row[dayIdx] = { type: "", locked: false };
+        } else {
+          row[dayIdx] = { type: "TRAIN", locked: true };
+        }
+      } else if (currentTool === "A") {
+        row[dayIdx] = { type: "A", locked: false };
+      } else if (currentTool === "B") {
+        row[dayIdx] = { type: "B", locked: false };
+      } else if (currentTool === "UNLOCK") {
+        row[dayIdx] = { type: cell.type, locked: false };
+      } else if (currentTool === "CYCLE") {
+        const order = ["A", "B", "TRAIN", "OFF", "VAC", ""];
+        const nextType = order[(order.indexOf(cell.type) + 1) % order.length];
+        const shouldLock = (nextType === "OFF" || nextType === "VAC" || nextType === "TRAIN");
+        row[dayIdx] = { type: nextType, locked: shouldLock };
+      }
+
+      saveState();
+      renderTable();
+    }
+
+    function autoGenerateRoster() {
+      const key = getPeriodKey();
+      const days = getDaysInMonth();
+      const staffList = state.staff;
+      const N = staffList.length;
+
+      const minOffPerDay = Math.max(0, N - MAX_DAILY_STAFF);
+      const maxOffPerDay = Math.max(0, N - MIN_DAILY_STAFF);
+
+      const shuffle = arr => [...arr].sort(() => Math.random() - 0.5);
+
+      let bestGrid = null;
+      let bestScore = -1e9;
+
+      for (let attempt = 0; attempt < 40; attempt++) {
+        const grid = {};
+        staffList.forEach(emp => {
+          grid[emp.id] = state.rosters[key][emp.id].map(c => {
+            if (c.type === "OFF" || c.type === "VAC" || c.type === "TRAIN" || c.locked) {
+              return { type: c.type || "WORK", locked: isManualLockedType(c.type) };
+            }
+            return { type: "WORK", locked: false };
+          });
+        });
+
+        const countDayOff = d => {
+          let c = 0;
+          for (let i = 0; i < N; i++) {
+            const t = grid[staffList[i].id][d].type;
+            if (t === "OFF" || t === "VAC") c++;
+          }
+          return c;
+        };
+
+        const countEmpOff = empId => grid[empId].filter(c => c.type === "OFF").length;
+
+        const maxWorkRun = row => {
+          let cur = 0, mx = 0;
+          for (let d = 0; d < days; d++) {
+            if (isWorkingType(row[d].type)) {
+              cur++;
+              if (cur > mx) mx = cur;
+            } else {
+              cur = 0;
+            }
+          }
+          return mx;
+        };
+
+        for (const emp of shuffle(staffList)) {
+          const row = grid[emp.id];
+          let safety = 0;
+          while (maxWorkRun(row) > MAX_CONSECUTIVE_WORK && countEmpOff(emp.id) < MAX_MONTHLY_OFF && safety++ < 20) {
+            let streakStart = -1, cur = 0;
+            for (let d = 0; d < days; d++) {
+              if (isWorkingType(row[d].type)) {
+                if (cur === 0) streakStart = d;
+                cur++;
+                if (cur > MAX_CONSECUTIVE_WORK) break;
+              } else {
+                cur = 0;
+                streakStart = -1;
+              }
+            }
+            if (streakStart === -1) break;
+
+            let bestDay = -1;
+            let bestDayScore = -1e9;
+            for (let k = streakStart; k <= Math.min(days - 1, streakStart + MAX_CONSECUTIVE_WORK); k++) {
+              if (row[k].locked || isManualLockedType(row[k].type) || row[k].type !== "WORK") continue;
+              const doff = countDayOff(k);
+              const offsetFromStart = k - streakStart;
+              let sc = (maxOffPerDay - doff) * 100 + offsetFromStart * 8 + Math.random() * 6;
+              if (doff >= maxOffPerDay) sc -= 1000;
+              if (sc > bestDayScore) {
+                bestDayScore = sc;
+                bestDay = k;
+              }
+            }
+            if (bestDay !== -1) {
+              row[bestDay] = { type: "OFF", locked: false };
+            } else {
+              break;
+            }
+          }
+        }
+
+        for (let round = 0; round < MAX_MONTHLY_OFF; round++) {
+          for (const emp of shuffle(staffList)) {
+            const row = grid[emp.id];
+            if (countEmpOff(emp.id) >= MAX_MONTHLY_OFF) continue;
+
+            let bestS = 0, bestL = 0, cS = 0, cL = 0;
+            for (let d = 0; d < days; d++) {
+              if (isWorkingType(row[d].type)) {
+                if (cL === 0) cS = d;
+                cL++;
+                if (cL > bestL) { bestL = cL; bestS = cS; }
+              } else {
+                cL = 0;
+              }
+            }
+            const midOfLongest = bestS + Math.floor(bestL / 2);
+
+            let bestDay = -1;
+            let bestDayScore = -1e9;
+            for (let d = 0; d < days; d++) {
+              if (row[d].locked || isManualLockedType(row[d].type) || row[d].type !== "WORK") continue;
+              const doff = countDayOff(d);
+              if (doff >= maxOffPerDay) continue;
+
+              const adjOff = ((d > 0 && !isWorkingType(row[d - 1].type)) ? 1 : 0) +
+                             ((d < days - 1 && !isWorkingType(row[d + 1].type)) ? 1 : 0);
+
+              let sc = 0;
+              if (doff < minOffPerDay) sc += 500;
+              sc += (maxOffPerDay - doff) * 30;
+              sc -= Math.abs(d - midOfLongest) * 4;
+              sc -= adjOff * 25;
+              sc += Math.random() * 10;
+
+              if (sc > bestDayScore) {
+                bestDayScore = sc;
+                bestDay = d;
+              }
+            }
+
+            if (bestDay !== -1) {
+              row[bestDay] = { type: "OFF", locked: false };
+            }
+          }
+        }
+
+        for (let iter = 0; iter < 60; iter++) {
+          let fixedSomething = false;
+          for (let d = 0; d < days; d++) {
+            const doff = countDayOff(d);
+            if (doff < minOffPerDay) {
+              for (const emp of shuffle(staffList)) {
+                const row = grid[emp.id];
+                if (row[d].locked || isManualLockedType(row[d].type) || row[d].type !== "WORK") continue;
+                for (let k = 0; k < days; k++) {
+                  if (k === d || row[k].locked || row[k].type !== "OFF") continue;
+                  if (countDayOff(k) <= minOffPerDay) continue;
+                  row[k].type = "WORK";
+                  row[d].type = "OFF";
+                  if (maxWorkRun(row) <= MAX_CONSECUTIVE_WORK) {
+                    fixedSomething = true;
+                    break;
+                  }
+                  row[d].type = "WORK";
+                  row[k].type = "OFF";
+                }
+                if (fixedSomething) break;
+              }
+            } else if (doff > maxOffPerDay) {
+              for (const emp of shuffle(staffList)) {
+                const row = grid[emp.id];
+                if (row[d].locked || row[d].type !== "OFF") continue;
+                for (let k = 0; k < days; k++) {
+                  if (k === d || row[k].locked || isManualLockedType(row[k].type) || row[k].type !== "WORK") continue;
+                  if (countDayOff(k) >= maxOffPerDay) continue;
+                  row[d].type = "WORK";
+                  row[k].type = "OFF";
+                  if (maxWorkRun(row) <= MAX_CONSECUTIVE_WORK) {
+                    fixedSomething = true;
+                    break;
+                  }
+                  row[k].type = "WORK";
+                  row[d].type = "OFF";
+                }
+                if (fixedSomething) break;
+              }
+            }
+          }
+          if (!fixedSomething) break;
+        }
+
+        let violations = 0;
+        let maxRunOverall = 0;
+        staffList.forEach(emp => {
+          const r = maxWorkRun(grid[emp.id]);
+          if (r > maxRunOverall) maxRunOverall = r;
+          if (r > MAX_CONSECUTIVE_WORK) violations += (r - MAX_CONSECUTIVE_WORK) * 100;
+        });
+        for (let d = 0; d < days; d++) {
+          const w = N - countDayOff(d);
+          if (w < MIN_DAILY_STAFF) violations += (MIN_DAILY_STAFF - w) * 100;
+          if (w > MAX_DAILY_STAFF) violations += (w - MAX_DAILY_STAFF) * 100;
+        }
+
+        const totalScore = -violations * 1000 - maxRunOverall * 10 + Math.random();
+        if (totalScore > bestScore) {
+          bestScore = totalScore;
+          bestGrid = grid;
+        }
+        if (violations === 0 && maxRunOverall <= 5) break;
+      }
+
+      const stats = {};
+      staffList.forEach(emp => {
+        stats[emp.id] = { countA: 0, countB: 0, hours: 0 };
+      });
+
+      for (let d = 0; d < days; d++) {
+        const shiftBInfo = getShiftBInfo(state.year, state.month, d + 1);
+        const alreadyTrainCount = staffList.filter(emp => bestGrid[emp.id][d].type === "TRAIN").length;
+        const assignableWorkers = shuffle(staffList).filter(emp => bestGrid[emp.id][d].type === "WORK");
+        const totalEffective = assignableWorkers.length + alreadyTrainCount;
+        const targetA = Math.max(0, Math.ceil(totalEffective / 2) - alreadyTrainCount);
+
+        assignableWorkers.sort((e1, e2) => {
+          const diff1 = stats[e1.id].countA - stats[e1.id].countB;
+          const diff2 = stats[e2.id].countA - stats[e2.id].countB;
+          if (diff1 !== diff2) return diff1 - diff2;
+          return stats[e1.id].hours - stats[e2.id].hours;
+        });
+
+        assignableWorkers.forEach((emp, idx) => {
+          if (idx < targetA) {
+            bestGrid[emp.id][d] = { type: "A", locked: false };
+            stats[emp.id].countA++;
+            stats[emp.id].hours += 11.0;
+          } else {
+            bestGrid[emp.id][d] = { type: "B", locked: false };
+            stats[emp.id].countB++;
+            stats[emp.id].hours += shiftBInfo.hours;
+          }
+        });
+      }
+
+      state.rosters[key] = bestGrid;
+      saveState();
+      renderTable();
+      showToast("✅ สุ่มจัดตารางสำเร็จ! คงช่อง TRAINING / OFF / VAC ที่ล็อกไว้ทั้งหมด");
+    }
+
+    function clearUnlocked() {
+      const key = getPeriodKey();
+      state.staff.forEach(emp => {
+        state.rosters[key][emp.id] = state.rosters[key][emp.id].map(c =>
+          (c.locked || isManualLockedType(c.type)) ? c : { type: "", locked: false }
+        );
+      });
+      saveState();
+      renderTable();
+      showToast("ล้างช่องที่ไม่ได้ล็อกเรียบร้อย (คงช่องล็อกและ TRAINING ไว้)");
+    }
+
+    function resetAllMonth() {
+      if (!confirm("ต้องการล้างตารางทั้งหมดของเดือนนี้ (รวมช่องที่ล็อกและ TRAINING) ใช่หรือไม่?")) return;
+      const key = getPeriodKey();
+      const days = getDaysInMonth();
+      state.staff.forEach(emp => {
+        state.rosters[key][emp.id] = Array.from({ length: days }, () => ({ type: "", locked: false }));
+      });
+      saveState();
+      renderTable();
+      showToast("รีเซ็ตตารางเดือนนี้เรียบร้อย");
+    }
+
+    function changePeriod() {
+      state.month = parseInt(document.getElementById("monthSelect").value, 10);
+      state.year = parseInt(document.getElementById("yearSelect").value, 10);
+      ensureMonthData();
+      saveState(false);
+      renderTable();
+    }
+
+    function validateAll() {
+      const key = getPeriodKey();
+      const days = getDaysInMonth();
+      const issues = [];
+      const dayStats = [];
+      const empViolations = {};
+
+      for (let d = 0; d < days; d++) {
+        let countA = 0, countB = 0, countTrain = 0, countOff = 0, countVac = 0;
+        state.staff.forEach(emp => {
+          const t = state.rosters[key][emp.id][d].type;
+          if (t === "A") countA++;
+          else if (t === "B") countB++;
+          else if (t === "TRAIN") countTrain++;
+          else if (t === "OFF") countOff++;
+          else if (t === "VAC") countVac++;
+        });
+        const totalWork = countA + countB + countTrain;
+        const ok = (countA >= MIN_SHIFT_STAFF && countB >= MIN_SHIFT_STAFF && totalWork >= MIN_DAILY_STAFF && totalWork <= MAX_DAILY_STAFF);
+        dayStats.push({ countA, countB, countTrain, totalWork, countOff, countVac, ok });
+
+        if (countA < MIN_SHIFT_STAFF || countB < MIN_SHIFT_STAFF || totalWork < MIN_DAILY_STAFF) {
+          issues.push(`วันที่ ${d + 1}: คนไม่พอ (กะ A=${countA}, กะ B=${countB}, รวม=${totalWork} คน — ต้อง ≥ 6/6 และรวม ≥ 12)`);
+        } else if (totalWork > MAX_DAILY_STAFF) {
+          issues.push(`วันที่ ${d + 1}: คนทำงานเกิน ${MAX_DAILY_STAFF} คน (รวม ${totalWork} คน)`);
+        }
+      }
+
+      state.staff.forEach(emp => {
+        const row = state.rosters[key][emp.id];
+        let streak = 0, maxStreak = 0, offCount = 0, vacCount = 0, trainCount = 0;
+        row.forEach(c => {
+          if (isWorkingType(c.type)) {
+            streak++;
+            if (streak > maxStreak) maxStreak = streak;
+          } else {
+            streak = 0;
+          }
+          if (c.type === "OFF") offCount++;
+          if (c.type === "VAC") vacCount++;
+          if (c.type === "TRAIN") trainCount++;
+        });
+
+        const vacTot = safeInt(emp.vacTotal, 0);
+        const vacRemStart = safeInt(emp.vacRemain, vacTot);
+        const remainVac = vacRemStart - vacCount;
+
+        const msgs = [];
+        if (maxStreak > MAX_CONSECUTIVE_WORK) {
+          msgs.push(`ทำงานติดกัน ${maxStreak} วัน (เกิน 6 วัน)`);
+          issues.push(`${emp.name}: ทำงานติดกัน ${maxStreak} วันรวด`);
+        }
+        if (offCount > MAX_MONTHLY_OFF) {
+          msgs.push(`หยุด ${offCount} วัน (เกิน 7 วัน)`);
+          issues.push(`${emp.name}: วันหยุด OFF เกิน 7 วัน (${offCount} วัน)`);
+        }
+        if (remainVac < 0) {
+          msgs.push(`ใช้ Vac เกิน (${vacCount}/${vacRemStart})`);
+          issues.push(`${emp.name}: ใช้ Vacation เกินโควตา (${vacCount}/${vacRemStart})`);
+        }
+        empViolations[emp.id] = msgs;
+      });
+
+      return { issues, dayStats, empViolations };
+    }
+
+    function renderTable() {
+      ensureMonthData();
+      const key = getPeriodKey();
+      const days = getDaysInMonth();
+      const { issues, dayStats, empViolations } = validateAll();
+
+      const valSummary = document.getElementById("validationSummary");
+      const valCard = document.getElementById("validationCard");
+      if (issues.length === 0) {
+        valSummary.textContent = `✅ ผ่านทุกเงื่อนไข! (ไม่เกิน 6 วันรวด • หยุด ≤ 7 วัน • คนทำงาน 12–16 คน/วัน)`;
+        valSummary.className = "text-sm font-semibold text-emerald-700 mt-0.5";
+        valCard.className = "lg:col-span-5 bg-emerald-50/70 rounded-xl p-3.5 shadow-sm border border-emerald-200 flex items-center justify-between gap-3";
+      } else {
+        valSummary.textContent = `⚠️ พบ ${issues.length} จุดที่ยังไม่ตรงเงื่อนไข (เช่น ${issues[0]})`;
+        valSummary.className = "text-sm font-semibold text-rose-700 mt-0.5";
+        valCard.className = "lg:col-span-5 bg-rose-50/80 rounded-xl p-3.5 shadow-sm border border-rose-200 flex items-center justify-between gap-3";
+      }
+
+      let headHtml = `<tr>
+        <th class="sticky-col-left bg-slate-800 px-3 py-2 text-left min-w-[150px] border-r border-slate-700">พนักงาน (18 คน)</th>
+        <th class="sticky-col-left-2 bg-slate-800 px-2 py-2 text-center min-w-[76px] border-r border-slate-700">Vac คงเหลือ</th>`;
+
+      for (let d = 1; d <= days; d++) {
+        const dow = new Date(state.year, state.month, d).getDay();
+        const isWeekend = (dow === 0 || dow === 6);
+        const bInfo = getShiftBInfo(state.year, state.month, d);
+        headHtml += `<th class="px-1 py-1.5 text-center min-w-[54px] border-r border-slate-700 ${isWeekend ? "bg-slate-700 text-amber-300" : ""}">
+          <div class="font-bold text-xs">${d}</div>
+          <div class="text-[10px] opacity-85">${THAI_DAYS[dow]}</div>
+          <div class="text-[9px] font-normal ${bInfo.isEarlyB ? "text-purple-300" : "text-fuchsia-300"}">${bInfo.label}</div>
+        </th>`;
+      }
+
+      headHtml += `
+        <th class="px-2 py-2 text-center min-w-[46px] bg-slate-900 border-l border-slate-700">11:30</th>
+        <th class="px-2 py-2 text-center min-w-[46px] bg-slate-900">กะบ่าย</th>
+        <th class="px-2 py-2 text-center min-w-[46px] bg-slate-900">TRN</th>
+        <th class="px-2 py-2 text-center min-w-[50px] bg-slate-900">รวมวัน</th>
+        <th class="px-2 py-2 text-center min-w-[54px] bg-slate-900">ชม.รวม</th>
+        <th class="sticky-col-right px-2 py-2 text-center min-w-[76px] bg-slate-900 border-l border-slate-700">เหลือหยุด</th>
+      </tr>`;
+      document.getElementById("rosterHead").innerHTML = headHtml;
+
+      let bodyHtml = "";
+      state.staff.forEach((emp, idx) => {
+        const row = state.rosters[key][emp.id];
+        const vMsgs = empViolations[emp.id];
+        const rowBg = vMsgs.length > 0 ? "bg-rose-50/60" : (idx % 2 === 0 ? "bg-white" : "bg-slate-50/60");
+
+        let countA = 0, countB = 0, countTrain = 0, countOff = 0, countVac = 0, totalHours = 0;
+        let cellsHtml = "";
+
+        row.forEach((cell, dIdx) => {
+          const bInfo = getShiftBInfo(state.year, state.month, dIdx + 1);
+          let badge = `<span class="text-slate-300">-</span>`;
+          let cellStyle = "bg-transparent";
+          let titleText = `วันที่ ${dIdx + 1}`;
+
+          if (cell.type === "A") {
+            countA++;
+            totalHours += 11.0;
+            cellStyle = "bg-sky-100 text-sky-900 font-bold";
+            badge = `11:30`;
+            titleText = "กะ 11:30–22:30 (11 ชม.)";
+          } else if (cell.type === "B") {
+            countB++;
+            totalHours += bInfo.hours;
+            cellStyle = bInfo.isEarlyB ? "bg-purple-100 text-purple-900 font-bold" : "bg-fuchsia-100 text-fuchsia-900 font-bold";
+            badge = bInfo.label;
+            titleText = `กะ ${bInfo.full} (${bInfo.hours} ชม.)`;
+          } else if (cell.type === "TRAIN") {
+            countTrain++;
+            totalHours += 8.0;
+            cellStyle = "bg-emerald-100 text-emerald-900 font-bold ring-1 ring-inset ring-emerald-400";
+            badge = `TRN🔒`;
+            titleText = "TRAINING 09:00–17:00 (8 ชม. • ล็อกมือ)";
+          } else if (cell.type === "OFF") {
+            countOff++;
+            cellStyle = "bg-rose-100 text-rose-700 font-bold";
+            badge = `OFF${cell.locked ? "🔒" : ""}`;
+            titleText = "วันหยุดประจำเดือน (OFF)";
+          } else if (cell.type === "VAC") {
+            countVac++;
+            cellStyle = "bg-amber-100 text-amber-800 font-bold";
+            badge = `VAC${cell.locked ? "🔒" : ""}`;
+            titleText = "ลาพักร้อน (VAC)";
+          }
+
+          const isSwapSelected = swapFirst && swapFirst.empId === emp.id && swapFirst.dayIdx === dIdx;
+          const ringClass = isSwapSelected ? "ring-2 ring-teal-500 scale-105" : "";
+
+          cellsHtml += `<td class="p-0.5 border-r border-slate-200 text-center">
+            <button onclick="handleCellClick(${emp.id}, ${dIdx})" title="${titleText}"
+              class="cell-btn w-full h-8 rounded text-[11px] flex items-center justify-center ${cellStyle} ${ringClass}">
+              ${badge}
+            </button>
+          </td>`;
+        });
+
+        const vacTot = safeInt(emp.vacTotal, 0);
+        const vacRemStart = safeInt(emp.vacRemain, vacTot);
+        const remainVac = vacRemStart - countVac;
+        const remainOff = MAX_MONTHLY_OFF - countOff;
+        const totalWorkDays = countA + countB + countTrain;
+
+        bodyHtml += `<tr class="${rowBg} hover:bg-amber-50/40">
+          <td class="sticky-col-left px-3 py-1.5 border-r border-slate-200 font-semibold text-slate-800">
+            <div class="flex items-center justify-between gap-1">
+              <span>${emp.id}. ${emp.name}</span>
+              ${emp.note ? `<span class="text-[9px] px-1.5 py-0.2 rounded bg-amber-100 text-amber-800" title="${emp.note}">เงื่อนไข</span>` : ""}
+            </div>
+            ${vMsgs.length > 0 ? `<div class="text-[10px] text-rose-600 font-normal">${vMsgs[0]}</div>` : ""}
+          </td>
+          <td class="sticky-col-left-2 px-2 py-1.5 border-r border-slate-200 text-center">
+            <span class="px-1.5 py-0.5 rounded font-semibold ${remainVac < 0 ? "bg-rose-100 text-rose-700" : "bg-amber-50 text-amber-800"}">
+              ${remainVac}/${vacTot}
+            </span>
+          </td>
+          ${cellsHtml}
+          <td class="px-2 py-1.5 text-center font-semibold text-sky-700 border-l border-slate-200">${countA}</td>
+          <td class="px-2 py-1.5 text-center font-semibold text-purple-700">${countB}</td>
+          <td class="px-2 py-1.5 text-center font-semibold text-emerald-700">${countTrain}</td>
+          <td class="px-2 py-1.5 text-center font-bold text-slate-800">${totalWorkDays}</td>
+          <td class="px-2 py-1.5 text-center text-slate-600">${totalHours.toFixed(1)}</td>
+          <td class="sticky-col-right bg-white px-2 py-1.5 text-center border-l border-slate-200 font-bold ${remainOff < 0 ? "text-rose-600 bg-rose-50" : (remainOff === 0 ? "text-emerald-700" : "text-indigo-700")}">
+            ${remainOff} วัน
+          </td>
+        </tr>`;
+      });
+      document.getElementById("rosterBody").innerHTML = bodyHtml;
+
+      let footHtml = `<tr>
+        <td colspan="2" class="sticky-col-left bg-slate-100 px-3 py-2 border-r border-slate-300 text-left">
+          <div class="font-bold text-slate-800">สรุปคนทำงานรายวัน</div>
+          <div class="text-[10px] font-normal text-slate-500">กะA ≥ 6 | กะB ≥ 6 (รวม 12–16 คน)</div>
+        </td>`;
+
+      dayStats.forEach(st => {
+        const bg = st.ok ? "bg-emerald-50 text-emerald-800" : "bg-rose-100 text-rose-800";
+        footHtml += `<td class="px-1 py-1.5 text-center border-r border-slate-300 ${bg}">
+          <div class="text-[11px] font-bold">
+            <span class="text-sky-700">${st.countA}</span>/<span class="text-purple-700">${st.countB}</span>
+          </div>
+          <div class="text-xs font-extrabold">${st.totalWork}</div>
+        </td>`;
+      });
+
+      footHtml += `<td colspan="6" class="bg-slate-100 px-3 py-2 text-center text-[11px] text-slate-600">
+        เกณฑ์: 12–16 คน/วัน
+      </td></tr>`;
+      document.getElementById("rosterFoot").innerHTML = footHtml;
+    }
+
+    function showRuleDetails() {
+      const { issues } = validateAll();
+      if (issues.length === 0) {
+        alert("✅ ตารางงานถูกต้องตามเงื่อนไขทั้งหมด:\n- พนักงานทุกคนทำงานไม่เกิน 6 วันรวด\n- วันหยุดประจำเดือนไม่เกิน 7 วัน/คน\n- ทุกวันมีคนทำงานกะ 11:30 ≥ 6 คน และกะบ่าย ≥ 6 คน (รวม 12–16 คน/วัน)\n- กะ TRAINING (09:00–17:00) เป็นปุ่มล็อกสำหรับกดเลือกเองเท่านั้น");
+      } else {
+        alert("⚠️ รายการที่ยังไม่ผ่านเงื่อนไข (" + issues.length + " รายการ):\n\n• " + issues.join("\n• "));
+      }
+    }
+
+    function openTeamModal() {
+      const tbody = document.getElementById("teamModalBody");
+      tbody.innerHTML = state.staff.map((emp, idx) => `
+        <tr>
+          <td class="p-2 text-slate-500">${idx + 1}</td>
+          <td class="p-2"><input type="text" id="emp-name-${idx}" value="${emp.name}" class="border rounded px-2 py-1 w-full font-medium"></td>
+          <td class="p-2 text-center"><input type="number" id="emp-vactot-${idx}" value="${safeInt(emp.vacTotal, 0)}" class="border rounded px-2 py-1 w-16 text-center"></td>
+          <td class="p-2 text-center"><input type="number" id="emp-vacrem-${idx}" value="${safeInt(emp.vacRemain, 0)}" class="border rounded px-2 py-1 w-16 text-center"></td>
+          <td class="p-2"><input type="text" id="emp-note-${idx}" value="${emp.note || ""}" placeholder="เช่น เงื่อนไขพิเศษ" class="border rounded px-2 py-1 w-full"></td>
+        </tr>
+      `).join("");
+      document.getElementById("teamModal").classList.remove("hidden");
+      document.getElementById("teamModal").classList.add("flex");
+    }
+
+    function closeTeamModal() {
+      document.getElementById("teamModal").classList.add("hidden");
+      document.getElementById("teamModal").classList.remove("flex");
+    }
+
+    function saveTeamModal() {
+      state.staff.forEach((emp, idx) => {
+        emp.name = document.getElementById(`emp-name-${idx}`).value.trim() || emp.name;
+        emp.vacTotal = safeInt(document.getElementById(`emp-vactot-${idx}`).value, 0);
+        emp.vacRemain = safeInt(document.getElementById(`emp-vacrem-${idx}`).value, 0);
+        emp.note = document.getElementById(`emp-note-${idx}`).value.trim();
+      });
+      closeTeamModal();
+      saveState();
+      renderTable();
+      showToast("บันทึกข้อมูลทีมและโควตา Vacation เรียบร้อย");
+    }
+
+    function restoreDefaultTeam() {
+      if (!confirm("คืนค่ารายชื่อพนักงานและโควตา Vacation ตั้งต้นทั้ง 18 คน?")) return;
+      state.staff = JSON.parse(JSON.stringify(DEFAULT_STAFF));
+      openTeamModal();
+    }
+
+    function openSyncModal() {
+      document.getElementById("gasUrlInput").value = gasUrl;
+      document.getElementById("pollIntervalInput").value = String(pollIntervalMs);
+      document.getElementById("gasCodePreview").textContent = GAS_SOURCE_CODE;
+      document.getElementById("syncModal").classList.remove("hidden");
+      document.getElementById("syncModal").classList.add("flex");
+    }
+
+    function closeSyncModal() {
+      document.getElementById("syncModal").classList.add("hidden");
+      document.getElementById("syncModal").classList.remove("flex");
+    }
+
+    function copyGasCode() {
+      navigator.clipboard.writeText(GAS_SOURCE_CODE);
+      showToast("📋 คัดลอกโค้ด Code.gs ลงคลิปบอร์ดแล้ว");
+    }
+
+    function saveSyncSettings() {
+      gasUrl = document.getElementById("gasUrlInput").value.trim();
+      pollIntervalMs = parseInt(document.getElementById("pollIntervalInput").value, 10);
+      localStorage.setItem("ze_gas_url", gasUrl);
+      localStorage.setItem("ze_poll_ms", String(pollIntervalMs));
+      closeSyncModal();
+      setupPolling();
+      if (gasUrl) {
+        pushToGoogleSheet();
+      } else {
+        updateSyncBadge("offline");
+      }
+    }
+
+    function updateSyncBadge(status) {
+      const dot = document.getElementById("syncDot");
+      const label = document.getElementById("syncLabel");
+      if (!gasUrl) {
+        dot.className = "w-2.5 h-2.5 rounded-full bg-slate-400";
+        label.textContent = "ลิงก์ Sheet (/exec)";
+        return;
+      }
+      if (status === "syncing") {
+        dot.className = "w-2.5 h-2.5 rounded-full bg-amber-400 animate-ping";
+        label.textContent = "กำลังซิงค์...";
+      } else if (status === "ok") {
+        dot.className = "w-2.5 h-2.5 rounded-full bg-emerald-400";
+        label.textContent = `ซิงค์สด (v${state.version})`;
+      } else {
+        dot.className = "w-2.5 h-2.5 rounded-full bg-rose-500";
+        label.textContent = "ซิงค์ขัดข้อง";
+      }
+    }
+
+    function buildReadableSheetTable() {
+      const key = getPeriodKey();
+      const days = getDaysInMonth();
+      const header = ["ลำดับ", "ชื่อพนักงาน", "Vac คงเหลือ"];
+      for (let d = 1; d <= days; d++) {
+        const dow = new Date(state.year, state.month, d).getDay();
+        header.push(`${d} (${THAI_DAYS[dow]})`);
+      }
+      header.push("กะ 11:30", "กะบ่าย", "TRAINING", "รวมวันทำงาน", "ชม.รวม", "เหลือวันหยุด");
+
+      const rows = [header];
+      state.staff.forEach((emp, idx) => {
+        const row = state.rosters[key][emp.id];
+        let cA = 0, cB = 0, cTrain = 0, cOff = 0, cVac = 0, hrs = 0;
+        const dayVals = row.map((c, i) => {
+          const bInfo = getShiftBInfo(state.year, state.month, i + 1);
+          if (c.type === "A") { cA++; hrs += 11; return "11:30-22:30"; }
+          if (c.type === "B") { cB++; hrs += bInfo.hours; return bInfo.full; }
+          if (c.type === "TRAIN") { cTrain++; hrs += 8; return "TRAINING 09:00-17:00"; }
+          if (c.type === "OFF") { cOff++; return "OFF"; }
+          if (c.type === "VAC") { cVac++; return "VAC"; }
+          return "-";
+        });
+        const vacTot = safeInt(emp.vacTotal, 0);
+        const vacRemStart = safeInt(emp.vacRemain, vacTot);
+        rows.push([
+          idx + 1,
+          emp.name,
+          `${vacRemStart - cVac}/${vacTot}`,
+          ...dayVals,
+          cA,
+          cB,
+          cTrain,
+          cA + cB + cTrain,
+          hrs,
+          MAX_MONTHLY_OFF - cOff
+        ]);
+      });
+      return rows;
+    }
+
+    async function pushToGoogleSheet() {
+      if (!gasUrl || isSyncing) return;
+      isSyncing = true;
+      updateSyncBadge("syncing");
+      try {
+        const payload = {
+          ...state,
+          sheetName: `ตารางงาน_${MONTH_NAMES_EN[state.month]}_${state.year}`,
+          readableTable: buildReadableSheetTable()
+        };
+        await fetch(gasUrl, {
+          method: "POST",
+          mode: "no-cors",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify(payload)
+        });
+        updateSyncBadge("ok");
+      } catch (e) {
+        console.error("Push error:", e);
+        updateSyncBadge("error");
+      } finally {
+        isSyncing = false;
+      }
+    }
+
+    async function manualPullFromSheet(silent = false) {
+      if (!gasUrl) return;
+      try {
+        const res = await fetch(`${gasUrl}?t=${Date.now()}`);
+        const remote = await res.json();
+        if (remote && remote.staff && remote.rosters) {
+          if (safeInt(remote.version, 0) > safeInt(state.version, 0)) {
+            state.staff = normalizeStaff(remote.staff);
+            state.rosters = remote.rosters;
+            state.version = safeInt(remote.version, 0);
+            state.updatedAt = remote.updatedAt;
+            localStorage.setItem("ze_roster_state_v4", JSON.stringify(state));
+            ensureMonthData();
+            renderTable();
+            updateSyncBadge("ok");
+            showToast(`🔄 อัปเดตตารางล่าสุดจากทีมงานแล้ว (v${state.version})`);
+          } else {
+            updateSyncBadge("ok");
+            if (!silent) showToast("ข้อมูลในเครื่องเป็นเวอร์ชันล่าสุดแล้ว");
+          }
+        }
+      } catch (e) {
+        if (!silent) showToast("ไม่สามารถดึงข้อมูลจาก Sheet ได้ กรุณาเช็ก URL /exec", true);
+        updateSyncBadge("error");
+      }
+    }
+
+    function setupPolling() {
+      if (pollTimer) clearInterval(pollTimer);
+      if (gasUrl && pollIntervalMs > 0) {
+        pollTimer = setInterval(() => manualPullFromSheet(true), pollIntervalMs);
+      }
+    }
+
+    function exportCSV() {
+      const rows = buildReadableSheetTable();
+      const csvContent = "\uFEFF" + rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
+      const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `ZE_Roster_${MONTH_NAMES_EN[state.month]}_${state.year}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    loadLocalState();
+    renderTable();
+    updateSyncBadge(gasUrl ? "ok" : "offline");
+    if (gasUrl) {
+      manualPullFromSheet(true);
+      setupPolling();
+    }
+  </script>
+</body>
+</html>
